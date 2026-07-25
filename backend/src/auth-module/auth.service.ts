@@ -8,8 +8,8 @@ import { PaginatedResponseDto } from '../common/dto/paginated-response.dto';
 export class AuthService {
   constructor(private readonly usersService: UsersService) {}
 
-  register(registerDto: RegisterDto) {
-    throw new Error('Method not implemented.');
+  async register(registerDto: RegisterDto) {
+    return this.usersService.createUser(registerDto);
   }
 
   async validateUser(userId: string) {

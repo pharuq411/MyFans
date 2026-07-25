@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, ConflictException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { User } from './entities/user.entity';
@@ -7,6 +7,8 @@ import { UpdateNotificationsDto } from './dto/update-notifications.dto';
 import { Creator } from './entities/creator.entity';
 import { PaginationDto } from '../common/dto/pagination.dto';
 import * as bcrypt from 'bcrypt';
+
+const BCRYPT_ROUNDS = 12;
 
 
 @Injectable()
@@ -17,6 +19,37 @@ export class UsersService {
     @InjectRepository(User)
     private creatorRepository: Repository<Creator>
   ) { }
+
+  async createUser(dto: {
+    email: string;
+    password: string;
+    firstName: string;
+    lastName: string;
+    role?: import('../common/enums/user-role.enum').UserRole;
+  }): Promise<Omit<User, 'password_hash'>> {
+    const existing = await this.usersRepository.findOne({
+      where: { email: dto.email.toLowerCase().trim() },
+      withDeleted: true,
+    });
+    if (existing) throw new ConflictException('Email is already in use');
+
+    const password_hash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+    const emailLocal = dto.email.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '_');
+    const username = `${emailLocal}_${Date.now().toString(36)}`;
+
+    const user = this.usersRepository.create({
+      email: dto.email.toLowerCase().trim(),
+      username,
+      password_hash,
+      display_name: `${dto.firstName} ${dto.lastName}`.trim(),
+      ...(dto.role ? { role: dto.role } : {}),
+    });
+
+    const saved = await this.usersRepository.save(user);
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { password_hash: _ph, ...safeUser } = saved;
+    return safeUser as Omit<User, 'password_hash'>;
+  }
 
   async findAll(
     pagination: PaginationDto,

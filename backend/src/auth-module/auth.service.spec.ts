@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
+import { NotFoundException, ConflictException } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { UsersService } from '../users/users.service';
 
@@ -8,6 +8,7 @@ describe('AuthService', () => {
 
   const mockUsersService = {
     findOne: jest.fn(),
+    createUser: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -77,15 +78,31 @@ describe('AuthService', () => {
   });
 
   describe('register', () => {
-    it('throws Method not implemented', () => {
-      expect(() =>
-        service.register({
-          email: 'new@user.com',
-          password: 'securePass1',
-          firstName: 'Test',
-          lastName: 'User',
-        }),
-      ).toThrow('Method not implemented.');
+    const dto = {
+      email: 'new@user.com',
+      password: 'securePass1',
+      firstName: 'Test',
+      lastName: 'User',
+    };
+
+    it('creates a user and returns safe DTO without password', async () => {
+      const safeUser = { id: 'u3', email: dto.email, username: 'new_user_abc', display_name: 'Test User' };
+      mockUsersService.createUser.mockResolvedValue(safeUser);
+
+      const result = await service.register(dto);
+
+      expect(mockUsersService.createUser).toHaveBeenCalledWith(dto);
+      expect(result).toEqual(safeUser);
+      expect(result).not.toHaveProperty('password');
+      expect(result).not.toHaveProperty('password_hash');
+    });
+
+    it('throws ConflictException (409) on duplicate email', async () => {
+      mockUsersService.createUser.mockRejectedValue(
+        new ConflictException('Email is already in use'),
+      );
+
+      await expect(service.register(dto)).rejects.toThrow(ConflictException);
     });
   });
 });
